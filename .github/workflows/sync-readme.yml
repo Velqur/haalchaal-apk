@@ -2,18 +2,25 @@ name: Auto-Sync README with Latest Release
 
 on:
   release:
-    types: [published, edited, released]
+    types: [published, edited]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: sync-readme-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
   sync-readme:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout main branch
         uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
       - name: Update README.md from Latest GitHub Release
         env:
@@ -57,10 +64,11 @@ jobs:
             ? ` (${(apkAsset.size / (1024 * 1024)).toFixed(1)} MB)`
             : "";
 
-          // Clean release notes body (remove duplicate top title & install/requirements footer)
           let body = (release.body || "").trim();
           body = body.replace(/^#{1,3}\s+.*Haal Chaal.*$/im, "").trim();
-          const cutMatch = body.match(/\n---\s*\n+#{2,4}\s*📲\s*Installation|\n#{2,4}\s*📲\s*Installation|\n#{2,4}\s*📋\s*Requirements/i);
+          const cutMatch = body.match(
+            /\n---\s*\n+#{2,4}\s*📲\s*Installation|\n#{2,4}\s*📲\s*Installation|\n#{2,4}\s*(?:📋|⚙️)\s*Requirements/i
+          );
           if (cutMatch && typeof cutMatch.index === "number") {
             body = body.slice(0, cutMatch.index).trim();
           }
@@ -101,7 +109,7 @@ jobs:
             if (!re.test(content)) {
               throw new Error(`Missing marker ${startMarker} in README.md`);
             }
-            return content.replace(re, replacement);
+            return content.replace(re, () => replacement);
           };
 
           let readme = fs.readFileSync("README.md", "utf8");
@@ -123,4 +131,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add README.md
           git commit -m "docs: auto-sync README with latest release"
-          git push
+          git pull --rebase origin main
+          git push origin main
